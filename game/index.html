@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Lighthouse Keeper — A Point-and-Click Mystery</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; background:#060a18; overflow:hidden;
+    font-family: Georgia, 'Times New Roman', serif; }
+  #stage { position:relative; width:1280px; height:800px; margin:0 auto;
+    background:#060a18; overflow:hidden; user-select:none; }
+  svg { display:block; width:1280px; height:800px; }
+
+  /* ---------- hotspots ---------- */
+  .hotspot { cursor:pointer; }
+  .hotspot .ring { fill:rgba(255,214,120,.06); stroke:rgba(255,214,120,.45);
+    stroke-width:3; stroke-dasharray:10 7; transition:all .25s; }
+  .hotspot:hover .ring, .hotspot.active .ring {
+    fill:rgba(255,214,120,.14); stroke:rgba(255,214,120,.95); }
+  .hotspot .label { opacity:0; transition:opacity .25s; pointer-events:none; }
+  .hotspot:hover .label, .hotspot.active .label { opacity:1; }
+  .hotspot .label rect { fill:rgba(4,10,26,.88); stroke:#ffd678; stroke-width:1.5; rx:6; }
+  .hotspot .label text { fill:#ffe9b0; font-size:19px; font-family:Georgia,serif;
+    text-anchor:middle; font-style:italic; }
+  .hotspot .pulse { fill:none; stroke:#ffd678; stroke-width:2; opacity:0;
+    animation:pulse 2.2s ease-out infinite; }
+  @keyframes pulse { 0%{opacity:.9; transform:scale(.55);} 100%{opacity:0; transform:scale(1.25);} }
+  .hotspot .pulse { transform-origin:center; transform-box:fill-box; }
+
+  /* keeper idle bob */
+  #keeper { animation:bob 4s ease-in-out infinite; transform-origin:50% 100%; }
+  @keyframes bob { 0%,100%{transform:translateY(0);} 50%{transform:translateY(-3px);} }
+  #keeperFlame { animation:flick 0.9s ease-in-out infinite alternate; transform-origin:center; transform-box:fill-box; }
+  @keyframes flick { from{transform:scale(1); opacity:.85;} to{transform:scale(1.18); opacity:1;} }
+  .rain-line { stroke:#9db8e8; stroke-width:1.4; opacity:.35; stroke-linecap:round; }
+  .wave { animation:waveMove 7s linear infinite; }
+  @keyframes waveMove { from{transform:translateX(0);} to{transform:translateX(-160px);} }
+  .beam { transform-origin:1182px 128px; animation:sweep 9s ease-in-out infinite alternate; opacity:0; transition:opacity 1.2s; }
+  .beam.on { opacity:.95; }
+  @keyframes sweep { from{transform:rotate(-38deg);} to{transform:rotate(38deg);} }
+  .lampGlow { opacity:0; transition:opacity 1s; }
+  .lampGlow.on { opacity:1; }
+  #ship { transition:transform 3s ease; }
+
+  /* ---------- dialogue ---------- */
+  #dialogue { position:absolute; left:50%; transform:translateX(-50%); bottom:96px;
+    width:880px; min-height:86px; background:linear-gradient(180deg, rgba(10,16,38,.94), rgba(6,10,26,.96));
+    border:2px solid #c9a45c; border-radius:12px; padding:16px 24px 14px;
+    box-shadow:0 8px 30px rgba(0,0,0,.6), inset 0 0 40px rgba(201,164,92,.08); z-index:5; }
+  #speaker { color:#ffd678; font-size:15px; letter-spacing:2.5px; text-transform:uppercase;
+    font-family:Georgia,serif; margin-bottom:6px; }
+  #dlgText { color:#f4ead2; font-size:21px; line-height:1.45; font-style:italic; min-height:30px; }
+  #dlgHint { color:#8fa8d8; font-size:14px; margin-top:8px; font-style:normal; }
+  #dlgHint b { color:#ffd678; font-weight:normal; }
+
+  /* ---------- inventory ---------- */
+  #inventory { position:absolute; left:50%; transform:translateX(-50%); bottom:14px;
+    width:880px; height:66px; background:rgba(8,12,30,.92); border:2px solid #3a4a72;
+    border-radius:12px; display:flex; align-items:center; gap:12px; padding:0 18px; z-index:5; }
+  #invTitle { color:#8fa8d8; font-size:13px; letter-spacing:2px; text-transform:uppercase;
+    margin-right:4px; white-space:nowrap; }
+  .slot { width:52px; height:52px; border:2px dashed #4a5c8a; border-radius:10px;
+    display:flex; align-items:center; justify-content:center; position:relative; cursor:default;
+    background:rgba(20,30,60,.5); transition:border-color .2s, box-shadow .2s; }
+  .slot.filled { border-style:solid; border-color:#c9a45c; cursor:pointer; background:rgba(60,48,16,.55); }
+  .slot.filled:hover { box-shadow:0 0 14px rgba(255,214,120,.5); }
+  .slot.selected { border-color:#ffd678; box-shadow:0 0 0 2px #ffd678, 0 0 18px rgba(255,214,120,.7); }
+  .slot svg { width:42px; height:42px; }
+  .slot .tip { position:absolute; bottom:56px; left:50%; transform:translateX(-50%);
+    background:rgba(4,10,26,.95); border:1px solid #ffd678; color:#ffe9b0; font-size:13px;
+    padding:3px 9px; border-radius:6px; white-space:nowrap; opacity:0; pointer-events:none; transition:opacity .2s; }
+  .slot.filled:hover .tip { opacity:1; }
+  #invMsg { margin-left:auto; color:#7d90bd; font-size:14px; font-style:italic; white-space:nowrap; }
+
+  /* ---------- start / win overlays ---------- */
+  .overlay { position:absolute; inset:0; z-index:10; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; text-align:center; }
+  #startScreen { background:radial-gradient(ellipse at 50% 30%, rgba(20,34,72,.55), rgba(3,5,14,.92) 75%); }
+  #startScreen h1 { color:#ffe9b0; font-size:64px; font-weight:normal; letter-spacing:4px;
+    text-shadow:0 0 30px rgba(255,214,120,.55), 0 4px 0 rgba(0,0,0,.4); }
+  #startScreen h2 { color:#9db8e8; font-size:22px; font-weight:normal; font-style:italic;
+    margin-top:10px; letter-spacing:1px; }
+  #startScreen p { color:#c8d4ee; font-size:17px; line-height:1.7; max-width:640px; margin-top:26px; }
+  .bigbtn { margin-top:34px; padding:15px 46px; font-size:22px; font-family:Georgia,serif;
+    color:#1a1206; background:linear-gradient(180deg,#ffe1a0,#e8b64c); border:2px solid #fff2c8;
+    border-radius:40px; cursor:pointer; letter-spacing:1px;
+    box-shadow:0 0 28px rgba(255,214,120,.45), 0 5px 0 #8a6a1e; transition:transform .15s; }
+  .bigbtn:hover { transform:scale(1.05); }
+  .bigbtn:active { transform:translateY(3px); box-shadow:0 0 28px rgba(255,214,120,.45), 0 2px 0 #8a6a1e; }
+  #winScreen { background:radial-gradient(ellipse at 50% 40%, rgba(255,214,120,.14), rgba(3,5,14,.58) 78%); display:none; }
+  #winScreen h1 { color:#ffe9b0; font-size:58px; font-weight:normal; letter-spacing:3px;
+    text-shadow:0 0 34px rgba(255,214,120,.7); }
+  #winScreen p { color:#e8ecf7; font-size:19px; line-height:1.7; max-width:620px; margin-top:20px; font-style:italic; }
+  #winScreen .stats { color:#9db8e8; font-size:15px; margin-top:14px; letter-spacing:1px; }
+  .hidden { display:none !important; }
+  #toast { position:absolute; top:18px; left:50%; transform:translateX(-50%); z-index:6;
+    background:rgba(4,10,26,.9); border:1px solid #ffd678; color:#ffe9b0; font-size:16px;
+    padding:8px 20px; border-radius:20px; opacity:0; transition:opacity .3s; pointer-events:none; font-style:italic; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <!-- ======================= SCENE ======================= -->
+  <svg viewBox="0 0 1280 800" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="A lighthouse on a cliff at night">
+    <defs>
+      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#0a1230"/><stop offset=".55" stop-color="#16224e"/>
+        <stop offset=".85" stop-color="#2b3a6e"/><stop offset="1" stop-color="#3c4c80"/>
+      </linearGradient>
+      <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#1d2f5e"/><stop offset="1" stop-color="#0a1226"/>
+      </linearGradient>
+      <linearGradient id="cliff" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#4a4038"/><stop offset="1" stop-color="#241d18"/>
+      </linearGradient>
+      <linearGradient id="tower" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#e8ddc4"/><stop offset=".5" stop-color="#f7efdb"/>
+        <stop offset="1" stop-color="#c9b995"/>
+      </linearGradient>
+      <linearGradient id="beamGrad" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#fff3c0" stop-opacity="1"/>
+        <stop offset=".45" stop-color="#ffe98a" stop-opacity=".6"/>
+        <stop offset="1" stop-color="#ffe98a" stop-opacity="0"/>
+      </linearGradient>
+      <radialGradient id="moonGlow" cx=".5" cy=".5" r=".5">
+        <stop offset="0" stop-color="#fffbe8" stop-opacity=".9"/>
+        <stop offset=".4" stop-color="#f5e9b8" stop-opacity=".35"/>
+        <stop offset="1" stop-color="#f5e9b8" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="lampGlowGrad" cx=".5" cy=".5" r=".5">
+        <stop offset="0" stop-color="#ffd76a" stop-opacity=".95"/>
+        <stop offset="1" stop-color="#ffd76a" stop-opacity="0"/>
+      </radialGradient>
+      <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
+        <feGaussianBlur stdDeviation="6"/>
+      </filter>
+    </defs>
+
+    <!-- sky, moon, stars -->
+    <rect width="1280" height="560" fill="url(#sky)"/>
+    <g fill="#fff">
+      <circle cx="90" cy="70" r="1.8"/><circle cx="220" cy="40" r="1.4"/><circle cx="330" cy="110" r="2"/>
+      <circle cx="470" cy="55" r="1.5"/><circle cx="600" cy="95" r="1.8"/><circle cx="700" cy="45" r="1.3"/>
+      <circle cx="820" cy="80" r="2"/><circle cx="950" cy="50" r="1.5"/><circle cx="1050" cy="120" r="1.7"/>
+      <circle cx="40" cy="180" r="1.4"/><circle cx="280" cy="190" r="1.3"/><circle cx="540" cy="160" r="1.6"/>
+      <circle cx="760" cy="170" r="1.4"/><circle cx="1200" cy="60" r="1.8"/><circle cx="1150" cy="200" r="1.3"/>
+    </g>
+    <circle cx="1080" cy="90" r="120" fill="url(#moonGlow)"/>
+    <circle cx="1080" cy="90" r="46" fill="#fdf6d8"/>
+    <circle cx="1066" cy="80" r="9" fill="#e8dcae" opacity=".7"/>
+    <circle cx="1094" cy="102" r="6" fill="#e8dcae" opacity=".6"/>
+    <circle cx="1078" cy="108" r="4" fill="#e8dcae" opacity=".5"/>
+    <!-- clouds -->
+    <g fill="#1b2547" opacity=".85" filter="url(#soft)">
+      <ellipse cx="300" cy="120" rx="130" ry="26"/><ellipse cx="360" cy="135" rx="110" ry="22"/>
+      <ellipse cx="850" cy="200" rx="150" ry="24"/><ellipse cx="920" cy="215" rx="110" ry="20"/>
+    </g>
+
+    <!-- sea -->
+    <rect x="0" y="520" width="1280" height="280" fill="url(#sea)"/>
+    <g stroke="#5f7fc0" stroke-width="2.5" fill="none" opacity=".55" stroke-linecap="round">
+      <g class="wave"><path d="M-160 560 q40 -12 80 0 t80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0"/></g>
+      <g class="wave" style="animation-duration:9s"><path d="M-160 600 q40 -10 80 0 t80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0" opacity=".7"/></g>
+      <g class="wave" style="animation-duration:11s"><path d="M-160 650 q40 -10 80 0 t80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0" opacity=".5"/></g>
+    </g>
+    <!-- moonlight path on the sea -->
+    <path d="M1030 520 L1130 520 L1200 800 L960 800 Z" fill="#e8dcae" opacity=".12"/>
+    <!-- rocks in the sea -->
+    <g fill="#2e2a26">
+      <path d="M180 560 L230 520 L285 560 Z"/><path d="M640 565 L685 530 L730 565 Z"/>
+      <path d="M420 575 L450 545 L485 575 Z"/>
+    </g>
+    <g fill="#f4ead2" opacity=".7"><path d="M170 560 q25 -8 50 0 t50 0" stroke="#f4ead2" fill="none" stroke-width="2"/>
+    <path d="M630 565 q25 -8 50 0 t50 0" stroke="#f4ead2" fill="none" stroke-width="2"/></g>
+
+    <!-- ship (moves to safety on win) -->
+    <g id="ship">
+      <g transform="translate(560,462) scale(1.45)">
+        <path d="M-55 0 L55 0 L38 22 L-38 22 Z" fill="#7a5230" stroke="#2c1c10" stroke-width="2"/>
+        <rect x="-4" y="-52" width="7" height="52" fill="#3a2812"/>
+        <path d="M3 -50 L52 -8 L3 -8 Z" fill="#f7ead0" stroke="#c9b995" stroke-width="1.5"/>
+        <path d="M-3 -42 L-44 -6 L-3 -6 Z" fill="#e0cfa8" stroke="#c9b995" stroke-width="1.5"/>
+        <circle cx="0" cy="-4" r="4" fill="#ffd76a"/>
+      </g>
+    </g>
+
+    <!-- cliff -->
+    <path d="M880 800 L880 560 Q900 480 960 430 Q1030 380 1120 400 Q1210 420 1280 470 L1280 800 Z" fill="url(#cliff)"/>
+    <path d="M880 560 Q900 480 960 430 Q1030 380 1120 400" fill="none" stroke="#6b5b4a" stroke-width="3" opacity=".8"/>
+    <g fill="#3d2f24"><ellipse cx="1010" cy="520" rx="26" ry="10"/><ellipse cx="1160" cy="610" rx="34" ry="12"/>
+    <ellipse cx="960" cy="700" rx="40" ry="13"/></g>
+    <!-- grass tufts -->
+    <g stroke="#5c7a4a" stroke-width="2.5" stroke-linecap="round">
+      <path d="M920 445 l-4 -14 M926 446 l0 -16 M932 446 l5 -13"/>
+      <path d="M1080 415 l-4 -14 M1086 416 l0 -16 M1092 416 l5 -13"/>
+      <path d="M1230 470 l-4 -13 M1236 471 l0 -15 M1242 471 l5 -12"/>
+    </g>
+
+    <!-- lighthouse -->
+    <g>
+      <polygon points="1122,470 1242,470 1222,150 1142,150" fill="url(#tower)"/>
+      <polygon points="1140,380 1224,380 1220,320 1144,320" fill="#b3402e"/>
+      <polygon points="1132,250 1232,250 1228,190 1136,190" fill="#b3402e"/>
+      <rect x="1136" y="120" width="92" height="34" rx="6" fill="#2c2f3a" stroke="#15161d" stroke-width="2"/>
+      <rect x="1144" y="126" width="76" height="22" fill="#3d4a6e"/>
+      <g id="lampRoomGlow" class="lampGlow">
+        <circle cx="1182" cy="137" r="46" fill="url(#lampGlowGrad)"/>
+        <rect x="1144" y="126" width="76" height="22" fill="#ffd76a"/>
+      </g>
+      <polygon points="1132,122 1232,122 1224,96 1140,96" fill="#8c2f22"/>
+      <circle cx="1182" cy="88" r="7" fill="#ffd76a"/>
+      <rect x="1180" y="60" width="4" height="22" fill="#2c2f3a"/>
+      <!-- light beam -->
+      <polygon class="beam" id="beam" points="1182,137 280,28 280,248" fill="url(#beamGrad)"/>
+      <!-- door -->
+      <rect x="1162" y="400" width="40" height="70" rx="18" fill="#4a3220" stroke="#241708" stroke-width="3"/>
+      <circle cx="1194" cy="438" r="3.5" fill="#ffd76a"/>
+    </g>
+
+    <!-- keeper's cottage wall + door (left foreground) -->
+    <g>
+      <rect x="60" y="330" width="330" height="240" rx="6" fill="#5a4632" stroke="#332416" stroke-width="4"/>
+      <rect x="60" y="330" width="330" height="26" fill="#4a3826"/>
+      <g stroke="#332416" stroke-width="2" opacity=".6">
+        <line x1="60" y1="400" x2="390" y2="400"/><line x1="60" y1="470" x2="390" y2="470"/>
+        <line x1="150" y1="330" x2="150" y2="570"/><line x1="250" y1="330" x2="250" y2="570"/>
+        <line x1="340" y1="330" x2="340" y2="570"/>
+      </g>
+      <!-- window, warm light -->
+      <rect x="92" y="380" width="64" height="64" rx="4" fill="#2c2118" stroke="#332416" stroke-width="3"/>
+      <rect x="98" y="386" width="52" height="52" fill="#ffcf6e"/>
+      <line x1="124" y1="386" x2="124" y2="438" stroke="#2c2118" stroke-width="4"/>
+      <line x1="98" y1="412" x2="150" y2="412" stroke="#2c2118" stroke-width="4"/>
+      <!-- sea chart pinned on the wall -->
+      <g id="chartArt">
+        <rect x="238" y="372" width="120" height="86" rx="3" fill="#efe3c0" stroke="#8a744a" stroke-width="2" transform="rotate(-2 298 415)"/>
+        <g transform="rotate(-2 298 415)" stroke="#7a9cc0" stroke-width="1.5" fill="none">
+          <path d="M250 430 q20 -14 40 -4 t40 -6 t36 4"/>
+          <path d="M252 448 q26 -10 48 -2 t48 -4"/>
+        </g>
+        <g transform="rotate(-2 298 415)" fill="#b3402e">
+          <circle cx="262" cy="392" r="3"/><circle cx="330" cy="440" r="3"/>
+        </g>
+        <g transform="rotate(-2 298 415)" stroke="#8a744a" stroke-width="1">
+          <path d="M262 392 L330 440" stroke-dasharray="4 3"/>
+        </g>
+        <circle cx="244" cy="376" r="4" fill="#b3402e"/>
+      </g>
+      <!-- cottage door -->
+      <rect x="176" y="440" width="76" height="130" rx="6" fill="#3a2a18" stroke="#241708" stroke-width="3"/>
+      <circle cx="240" cy="510" r="4" fill="#ffd76a"/>
+      <!-- lantern hanging by the door -->
+      <g id="lanternArt">
+        <line x1="292" y1="440" x2="292" y2="452" stroke="#1d150e" stroke-width="3"/>
+        <rect x="278" y="452" width="28" height="38" rx="6" fill="#2c2f3a" stroke="#15161d" stroke-width="2"/>
+        <rect x="283" y="458" width="18" height="24" fill="#ffcf6e"/>
+        <ellipse id="keeperFlame" cx="292" cy="470" rx="5" ry="8" fill="#ffb52e"/>
+      </g>
+      <!-- supply chest -->
+      <g id="chestArt">
+        <rect x="420" y="505" width="120" height="62" rx="8" fill="#6b4a26" stroke="#3a2812" stroke-width="3"/>
+        <path d="M420 525 Q480 495 540 525" fill="#7d5a30" stroke="#3a2812" stroke-width="3"/>
+        <rect x="472" y="520" width="16" height="20" rx="3" fill="#d8b45c" stroke="#6b4a10" stroke-width="2"/>
+        <circle cx="480" cy="530" r="3" fill="#3a2812"/>
+        <rect x="428" y="505" width="10" height="62" fill="#4a3016" opacity=".5"/>
+        <rect x="522" y="505" width="10" height="62" fill="#4a3016" opacity=".5"/>
+      </g>
+    </g>
+
+    <!-- the keeper -->
+    <g id="keeper">
+      <ellipse cx="700" cy="640" rx="62" ry="12" fill="#000" opacity=".35"/>
+      <!-- coat -->
+      <path d="M672 640 L668 540 Q668 505 700 500 Q732 505 732 540 L728 640 Z" fill="#274b7a" stroke="#16283f" stroke-width="2"/>
+      <path d="M668 540 L640 580 L656 590 L676 556 Z" fill="#274b7a" stroke="#16283f" stroke-width="2"/>
+      <path d="M732 540 L760 580 L744 590 L724 556 Z" fill="#274b7a" stroke="#16283f" stroke-width="2"/>
+      <!-- belt + buttons -->
+      <rect x="670" y="575" width="60" height="9" fill="#c9a45c"/>
+      <rect x="694" y="575" width="12" height="9" fill="#8a6a1e"/>
+      <circle cx="700" cy="530" r="3.5" fill="#ffd76a"/><circle cx="700" cy="552" r="3.5" fill="#ffd76a"/>
+      <!-- head -->
+      <circle cx="700" cy="478" r="26" fill="#e8b88a" stroke="#b97f52" stroke-width="1.5"/>
+      <!-- beard -->
+      <path d="M676 486 Q700 528 724 486 Q716 512 700 514 Q684 512 676 486 Z" fill="#e8e0cc"/>
+      <circle cx="691" cy="476" r="3" fill="#1d150e"/><circle cx="709" cy="476" r="3" fill="#1d150e"/>
+      <path d="M688 488 Q700 494 712 488" stroke="#8a5a34" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <!-- captain's cap -->
+      <path d="M672 470 Q700 442 728 470 L724 458 Q700 440 676 458 Z" fill="#1d2f4e" stroke="#0e1830" stroke-width="2"/>
+      <ellipse cx="700" cy="466" rx="34" ry="7" fill="#16283f"/>
+      <rect x="690" y="456" width="20" height="6" fill="#ffd76a"/>
+      <!-- boots -->
+      <path d="M672 640 L672 652 L690 652 L690 640 Z" fill="#2c2118"/>
+      <path d="M710 640 L710 652 L728 652 L728 640 Z" fill="#2c2118"/>
+      <!-- hand lamp -->
+      <g transform="translate(756,586)">
+        <rect x="-10" y="-14" width="20" height="28" rx="5" fill="#2c2f3a" stroke="#15161d" stroke-width="2"/>
+        <rect x="-6" y="-9" width="12" height="17" fill="#ffcf6e"/>
+        <ellipse cx="0" cy="0" rx="3.5" ry="6" fill="#ffb52e"/>
+        <circle cx="0" cy="0" r="16" fill="url(#lampGlowGrad)" opacity=".7"/>
+      </g>
+    </g>
+
+    <!-- rain -->
+    <g id="rain"></g>
+
+    <!-- ======================= HOTSPOTS ======================= -->
+    <g class="hotspot" id="hs-lantern" data-hotspot="lantern">
+      <circle class="pulse" cx="292" cy="471" r="42"/>
+      <circle class="ring" cx="292" cy="471" r="42"/>
+      <g class="label"><rect x="212" y="398" width="160" height="32" rx="8"/><text x="292" y="420">Brass Lantern</text></g>
+    </g>
+    <g class="hotspot" id="hs-chart" data-hotspot="chart">
+      <circle class="pulse" cx="298" cy="415" r="62"/>
+      <rect class="ring" x="232" y="366" width="132" height="98" rx="10"/>
+      <g class="label"><rect x="208" y="330" width="180" height="32" rx="8"/><text x="298" y="352">Old Sea Chart</text></g>
+    </g>
+    <g class="hotspot" id="hs-chest" data-hotspot="chest">
+      <circle class="pulse" cx="480" cy="536" r="66"/>
+      <rect class="ring" x="412" y="498" width="136" height="76" rx="10"/>
+      <g class="label"><rect x="398" y="566" width="164" height="32" rx="8"/><text x="480" y="588">Supply Chest</text></g>
+    </g>
+    <g class="hotspot" id="hs-keeper" data-hotspot="keeper">
+      <circle class="pulse" cx="700" cy="555" r="92"/>
+      <ellipse class="ring" cx="700" cy="555" rx="88" ry="98"/>
+      <g class="label"><rect x="612" y="438" width="176" height="32" rx="8"/><text x="700" y="460">Old Bram, the Keeper</text></g>
+    </g>
+    <g class="hotspot" id="hs-lighthouse" data-hotspot="lighthouse">
+      <circle class="pulse" cx="1182" cy="137" r="52"/>
+      <rect class="ring" x="1128" y="88" width="108" height="60" rx="10"/>
+      <g class="label"><rect x="1088" y="52" width="188" height="32" rx="8"/><text x="1182" y="74">The Lighthouse Lamp</text></g>
+    </g>
+  </svg>
+
+  <div id="toast"></div>
+
+  <div id="dialogue">
+    <div id="speaker">Old Bram</div>
+    <div id="dlgText">Another stormy night… and the light has gone out. A ship is coming — I must relight the lamp before it reaches the rocks!</div>
+    <div id="dlgHint">💡 Hint: <b>click the glowing things</b> — the lantern, the chart, the chest. Your pockets are below.</div>
+  </div>
+
+  <div id="inventory">
+    <span id="invTitle">🎒 Pockets</span>
+    <div class="slot" id="slot-key" title="Brass Key"><span class="tip">Brass Key</span></div>
+    <div class="slot" id="slot-lamp" title="Oil Lamp"><span class="tip">Oil Lamp</span></div>
+    <div class="slot" id="slot-oil" title="Oil Can"><span class="tip">Oil Can</span></div>
+    <div class="slot" id="slot-empty"><span class="tip"></span></div>
+    <span id="invMsg">Empty pockets… for now.</span>
+  </div>
+
+  <!-- start screen -->
+  <div class="overlay" id="startScreen">
+    <h1>🕯️ The Lighthouse Keeper</h1>
+    <h2>A tiny point-and-click mystery</h2>
+    <p>Night falls on the cliff. The great lamp is dark, rain is coming down,
+       and a ship is sailing straight for the rocks.<br>
+       You are Old Bram, keeper of the light. Find what you need,
+       and light the lighthouse — before it's too late.</p>
+    <button class="bigbtn" id="startBtn">▶ &nbsp;Click to Begin</button>
+    <p style="font-size:14px; color:#7d90bd; margin-top:22px;">Click glowing hotspots to explore · Click an item in your pockets to select it,<br>then click where to use it · About 2 minutes · No sound, no downloads</p>
+  </div>
+
+  <!-- win screen -->
+  <div class="overlay" id="winScreen">
+    <h1>✨ The Light Is Lit! ✨</h1>
+    <p>The beam sweeps across the black sea, and the ship turns away from the rocks,
+       safe at last. Old Bram smiles into the rain —<br>another night, another ship saved.</p>
+    <div class="stats" id="winStats"></div>
+    <button class="bigbtn" id="restartBtn">↻ &nbsp;Play Again</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var state = {
+    started:false, won:false,
+    hasKey:false, hasLamp:false, hasOil:false,
+    lampOiled:false, chestOpen:false, chartChecked:false,
+    selected:null, clicks:0, startTime:0
+  };
+
+  var $ = function(id){ return document.getElementById(id); };
+  var speakerEl = $("speaker"), dlgEl = $("dlgText"), hintEl = $("dlgHint"),
+      invMsg = $("invMsg"), toastEl = $("toast");
+
+  /* ---------- rain ---------- */
+  (function makeRain(){
+    var g = $("rain"), s = "";
+    for (var i=0;i<70;i++){
+      var x = (i*97)%1280, y=(i*53)%800, len=14+((i*7)%14);
+      s += '<line class="rain-line" x1="'+x+'" y1="'+y+'" x2="'+(x-6)+'" y2="'+(y+len)+'"/>';
+    }
+    g.innerHTML = s;
+  })();
+
+  function beep(freq, dur){
+    try{
+      var ctx = beep.ctx || (beep.ctx = new (window.AudioContext||window.webkitAudioContext)());
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.type="sine"; o.frequency.value=freq;
+      g.gain.setValueAtTime(0.06, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime+dur);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(); o.stop(ctx.currentTime+dur);
+    }catch(e){ /* sound is optional */ }
+  }
+
+  var toastTimer=null;
+  function toast(msg){
+    toastEl.textContent = msg; toastEl.style.opacity = 1;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ toastEl.style.opacity = 0; }, 2200);
+  }
+  function say(speaker, text, hint){
+    speakerEl.textContent = speaker;
+    dlgEl.textContent = text;
+    if (hint !== undefined) hintEl.innerHTML = hint;
+  }
+  function hint(html){ hintEl.innerHTML = "💡 Hint: " + html; }
+
+  /* ---------- inventory icons (inline SVG) ---------- */
+  var ICONS = {
+    key: '<svg viewBox="0 0 48 48"><circle cx="16" cy="16" r="9" fill="none" stroke="#ffd76a" stroke-width="4"/><path d="M23 23 L40 40 M34 34 l5 -2 M38 38 l4 -1" stroke="#ffd76a" stroke-width="4" stroke-linecap="round" fill="none"/></svg>',
+    lamp:'<svg viewBox="0 0 48 48"><rect x="14" y="10" width="20" height="28" rx="5" fill="#2c2f3a" stroke="#ffd76a" stroke-width="2"/><rect x="18" y="15" width="12" height="18" fill="#ffcf6e"/><ellipse cx="24" cy="24" rx="4" ry="7" fill="#ffb52e"/><path d="M24 10 V6" stroke="#ffd76a" stroke-width="3"/></svg>',
+    oil: '<svg viewBox="0 0 48 48"><path d="M14 20 h20 v18 a4 4 0 0 1 -4 4 h-12 a4 4 0 0 1 -4 -4 z" fill="#8a6a3a" stroke="#ffd76a" stroke-width="2"/><path d="M34 20 L40 12 h-6 z" fill="#8a6a3a" stroke="#ffd76a" stroke-width="2"/><rect x="18" y="12" width="10" height="8" rx="2" fill="#c9a45c"/></svg>'
+  };
+
+  function addItem(kind){
+    var slot = $("slot-"+kind);
+    slot.classList.add("filled");
+    slot.innerHTML = ICONS[kind] + '<span class="tip">' +
+      (kind==="key"?"Brass Key":kind==="lamp"?"Oil Lamp":"Oil Can") + '</span>';
+    slot.addEventListener("click", function(){ selectItem(kind); });
+    invMsg.textContent = "Click an item, then click where to use it.";
+  }
+  function selectItem(kind){
+    if (state.won) return;
+    /* pouring oil into the lamp happens by clicking the lamp while holding oil */
+    if (kind === "lamp" && state.selected === "oil" && state.hasLamp && !state.lampOiled){
+      state.lampOiled = true; state.selected = null;
+      document.querySelectorAll(".slot").forEach(function(s){ s.classList.remove("selected"); });
+      beep(740,.2); setTimeout(function(){ beep(990,.2); }, 150);
+      say("Old Bram", "Glug, glug… the lamp is full, the wick catches — a small brave flame. Now, the tower!", "<b>Click the Oil Lamp, then the lighthouse.</b>");
+      toast("✦ Lamp lit and ready!");
+      invMsg.textContent = "The lamp burns bright. To the tower!";
+      return;
+    }
+    state.selected = (state.selected === kind) ? null : kind;
+    ["key","lamp","oil"].forEach(function(k){
+      var s = $("slot-"+k);
+      if (s) s.classList.toggle("selected", state.selected === k);
+    });
+    var name = kind==="key"?"Brass Key":kind==="lamp"?"Oil Lamp":"Oil Can";
+    if (state.selected) { say("Old Bram", "The " + name.toLowerCase() + " is in my hand. Now — where does it belong?", ""); beep(660,.12); }
+    else say("Old Bram", "Put it back in my pocket.", "");
+  }
+
+  /* ---------- hotspot logic ---------- */
+  function onHotspot(which){
+    if (!state.started || state.won) return;
+    state.clicks++;
+    var sel = state.selected;
+
+    if (which === "lantern"){
+      if (sel === "oil"){
+        say("Old Bram", "No — the lantern by the door is already burning. The oil belongs in my lamp.", "");
+        return;
+      }
+      if (!state.hasLamp){
+        state.hasLamp = true; addItem("lamp"); beep(880,.15);
+        say("Old Bram", "My trusty oil lamp! It hangs by the door every night. But it's empty — it needs oil.", "<b>Take the lamp to the supply chest.</b> Something inside may help.");
+        toast("✦ Got the Oil Lamp!");
+      } else {
+        say("Old Bram", "The old lantern still burns by the door, rain or shine.", "");
+      }
+      return;
+    }
+
+    if (which === "chart"){
+      if (!state.chartChecked){
+        state.chartChecked = true; state.hasKey = true; addItem("key"); beep(990,.15);
+        say("Old Bram", "The old sea chart… wait — something glints behind it. The brass key! I knew I'd hidden it somewhere safe.", "<b>Use the Brass Key on the supply chest.</b> Click the key in your pockets, then the chest.");
+        toast("✦ Found the Brass Key!");
+      } else {
+        say("Old Bram", "The chart shows the rocks, the channel, and — marked in red — where ships must never go.", "");
+      }
+      return;
+    }
+
+    if (which === "chest"){
+      if (!state.chestOpen){
+        if (sel === "key"){
+          state.chestOpen = true; state.hasOil = true; state.selected = null;
+          document.querySelectorAll(".slot").forEach(function(s){ s.classList.remove("selected"); });
+          addItem("oil"); beep(520,.2);
+          say("Old Bram", "Click! The chest swings open — and there's my oil can, right where I left it.", "<b>Pour the oil into the lamp.</b> Click the Oil Can, then the Oil Lamp in your pockets.");
+          toast("✦ Chest unlocked — got the Oil Can!");
+        } else if (state.hasKey){
+          say("Old Bram", "Locked tight. Good thing I have the key now — select it in my pockets first.", "");
+        } else {
+          say("Old Bram", "The supply chest. Locked, of course. The key must be around here somewhere…", "<b>Look at the old sea chart</b> on the cottage wall.");
+        }
+      } else {
+        say("Old Bram", "Empty now, except for cobwebs and the smell of lamp oil.", "");
+      }
+      return;
+    }
+
+    if (which === "keeper"){
+      if (!state.hasLamp) say("Old Bram", "That's me — Old Bram, keeper of this light for forty years. First things first: grab my lamp by the door.", "");
+      else if (!state.lampOiled) say("Old Bram", "Rain's getting worse. I need oil for this lamp, then I can climb up and light the great lamp.", "");
+      else say("Old Bram", "The lamp is full and ready! Up the tower I go — the great lamp is waiting.", "");
+      return;
+    }
+
+    if (which === "lighthouse"){
+      if (sel === "lamp" && state.lampOiled){
+        win();
+      } else if (state.lampOiled){
+        say("Old Bram", "The great lamp waits at the top of the tower. Select my lit lamp in my pockets, then click here.", "");
+      } else if (state.hasLamp){
+        say("Old Bram", "The great lamp is dark and cold. My little lamp is empty — it needs oil first.", "");
+      } else {
+        say("Old Bram", "The great lamp, dark. No light, no warning — that ship won't see the rocks.", "<b>Start with the lantern by the cottage door.</b>");
+      }
+      return;
+    }
+  }
+
+  document.querySelectorAll(".hotspot").forEach(function(h){
+    h.addEventListener("click", function(){ onHotspot(h.getAttribute("data-hotspot")); });
+  });
+
+  function win(){
+    state.won = true;
+    $("beam").classList.add("on");
+    $("lampRoomGlow").classList.add("on");
+    document.getElementById("ship").style.transform = "translate(220px,-60px)";
+    beep(523,.25); setTimeout(function(){ beep(659,.25); },200);
+    setTimeout(function(){ beep(784,.4); },400);
+    say("Old Bram", "Light! Glorious light! The ship sees us — she's turning away from the rocks!", "");
+    var mins = Math.max(1, Math.round((Date.now()-state.startTime)/60000));
+    $("winStats").textContent = "Solved in " + state.clicks + " clicks · about " + mins + " minute" + (mins>1?"s":"") + " · The End";
+    setTimeout(function(){ $("winScreen").style.display = "flex"; }, 1400);
+  }
+
+  $("startBtn").addEventListener("click", function(){
+    state.started = true; state.startTime = Date.now();
+    $("startScreen").classList.add("hidden");
+    beep(440,.15);
+    say("Old Bram", "Another stormy night… and the light has gone out. A ship is coming — I must relight the lamp before it reaches the rocks!", "💡 Hint: <b>click the glowing things</b> — the lantern, the chart, the chest. Your pockets are below.");
+  });
+  $("restartBtn").addEventListener("click", function(){ location.reload(); });
+
+  /* ---------- screenshot presets (for the bounty screenshots only) ---------- */
+  var shot = new URLSearchParams(location.search).get("shot");
+  if (shot){
+    state.started = true; state.startTime = Date.now() - 90000;
+    $("startScreen").classList.add("hidden");
+    if (shot === "dialogue"){
+      say("Old Bram", "The old sea chart… wait — something glints behind it. The brass key! I knew I'd hidden it somewhere safe.", "💡 Hint: Use the Brass Key on the supply chest. Click the key in your pockets, then the chest.");
+      document.getElementById("hs-chart").classList.add("active");
+    } else if (shot === "item"){
+      state.hasLamp = true; state.hasKey = true; state.chartChecked = true;
+      addItem("lamp"); addItem("key");
+      say("Old Bram", "My trusty oil lamp, and the brass key behind the chart. Now — that locked chest.", "💡 Hint: Use the Brass Key on the supply chest. Click the key in your pockets, then the chest.");
+      document.getElementById("hs-chest").classList.add("active");
+    } else if (shot === "win"){
+      state.hasLamp = true; state.hasKey = true; state.hasOil = true; state.lampOiled = true; state.chestOpen = true;
+      addItem("lamp"); addItem("key"); addItem("oil");
+      state.clicks = 9;
+      win();
+      $("winScreen").style.display = "flex";
+    }
+  }
+})();
+</script>
+</body>
+</html>
